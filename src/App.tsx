@@ -24,6 +24,7 @@ import {
   loadDatabase,
   loadDatabaseFromIndexedDB,
   migrateDatabaseMediaToBinaryStore,
+  repairMissingGpsLegDistances,
   restorePhotosFromSource,
   saveDatabase,
 } from './db/storage';
@@ -154,8 +155,13 @@ export const App: React.FC = () => {
 
       let persistedDb = workingDb;
       if (updatedFromRemote) {
-        const { updatedDb } = await migrateDatabaseMediaToBinaryStore(workingDb);
-        persistedDb = updatedDb;
+        const { updatedDb: mediaMigratedDb } = await migrateDatabaseMediaToBinaryStore(workingDb);
+        const { updatedDb: gpsRepairedDb, repairedCount } =
+          repairMissingGpsLegDistances(mediaMigratedDb);
+        persistedDb =
+          repairedCount > 0
+            ? { ...gpsRepairedDb, exportedAt: new Date().toISOString() }
+            : gpsRepairedDb;
         saveDatabase(persistedDb, true);
         setDb(persistedDb);
       }
@@ -271,10 +277,15 @@ export const App: React.FC = () => {
       }
 
       // 2. Migrate any inline base64 photos/invoices into persistent binary storage locally
+      //    and automatically backfill any previously created GPS legs missing their distance
       if (!cancelled) {
         const { updatedDb, migratedCount } = await migrateDatabaseMediaToBinaryStore(startingDb);
-        if (!cancelled && migratedCount > 0) {
-          startingDb = updatedDb;
+        const { updatedDb: repairedDb, repairedCount } = repairMissingGpsLegDistances(updatedDb);
+        if (!cancelled && (migratedCount > 0 || repairedCount > 0)) {
+          startingDb =
+            repairedCount > 0
+              ? { ...repairedDb, exportedAt: new Date().toISOString() }
+              : repairedDb;
           saveDatabase(startingDb, true);
           setDb(startingDb);
         }

@@ -11,6 +11,7 @@ import {
   VesselManual,
 } from '../types';
 import { IS_DEMO_MODE } from '../utils/demoMode';
+import { computeLegGpsDistanceNm } from '../utils/geo';
 import {
   blobToDataUrl,
   buildPdfMediaKey,
@@ -1320,6 +1321,78 @@ export function restorePhotosFromSource(
         photos: mergeList(leg.photos),
       })),
     })),
+  };
+}
+
+/**
+ * Automatically repairs previously created GPS AutoLegs whose `distanceNm` was left
+ * undefined or 0 due to 1Hz segment rounding, deriving distance (and avg SOG) from
+ * saved `trackPoints` or departure/arrival coordinates without overwriting manual distances.
+ */
+export function repairMissingGpsLegDistances(
+  db: CaptainsDatabase
+): { updatedDb: CaptainsDatabase; repairedCount: number } {
+  if (!db.sailTrips || db.sailTrips.length === 0) {
+    return { updatedDb: db, repairedCount: 0 };
+  }
+
+  let repairedCount = 0;
+  const sailTrips = db.sailTrips.map((trip) => {
+    if (!trip.legs || trip.legs.length === 0) return trip;
+    let tripChanged = false;
+
+    const legs = trip.legs.map((leg) => {
+      if (leg.distanceNm !== undefined && leg.distanceNm > 0) {
+        return leg;
+      }
+      const gpsNm = computeLegGpsDistanceNm(leg);
+      if (gpsNm === undefined || gpsNm <= 0) {
+        return leg;
+      }
+
+      tripChanged = true;
+      repairedCount += 1;
+
+      let nextAvgSpeed = leg.avgSpeedKts;
+      if ((!nextAvgSpeed || nextAvgSpeed <= 0) && leg.departureTime && leg.arrivalTime) {
+        const depMs = new Date(leg.departureTime).getTime();
+        const arrMs = new Date(leg.arrivalTime).getTime();
+        if (!isNaN(depMs) && !isNaN(arrMs) && arrMs > depMs) {
+          const durationHours = (arrMs - depMs) / 3600000;
+          if (durationHours >= 0.01) {
+            const computedAvg = Number((gpsNm / durationHours).toFixed(1));
+            if (computedAvg > 0) {
+              nextAvgSpeed = computedAvg;
+            }
+          }
+        }
+      }
+
+      const nextNotes = leg.notes?.includes('Logged with GPS AutoLeg: 0 NM')
+        ? leg.notes.replace('Logged with GPS AutoLeg: 0 NM', `Logged with GPS AutoLeg: ${gpsNm} NM`)
+        : leg.notes;
+
+      return {
+        ...leg,
+        distanceNm: gpsNm,
+        ...(nextAvgSpeed !== undefined ? { avgSpeedKts: nextAvgSpeed } : {}),
+        ...(nextNotes !== undefined ? { notes: nextNotes } : {}),
+      };
+    });
+
+    return tripChanged ? { ...trip, legs } : trip;
+  });
+
+  if (repairedCount === 0) {
+    return { updatedDb: db, repairedCount: 0 };
+  }
+
+  return {
+    repairedCount,
+    updatedDb: {
+      ...db,
+      sailTrips,
+    },
   };
 }
 

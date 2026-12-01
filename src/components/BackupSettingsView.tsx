@@ -37,6 +37,7 @@ import {
   getInitialEmptyDatabase,
   getInitialSampleDatabase,
   migrateDatabaseMediaToBinaryStore,
+  repairMissingGpsLegDistances,
 } from '../db/storage';
 import {
   SUPABASE_SETUP_SQL,
@@ -465,7 +466,8 @@ export const BackupSettingsView: React.FC<BackupSettingsViewProps> = ({
         if (!parsed.vessel || !Array.isArray(parsed.schedules)) {
           throw new Error('Invalid backup file structure');
         }
-        const { updatedDb } = await migrateDatabaseMediaToBinaryStore(parsed);
+        const { updatedDb: mediaDb } = await migrateDatabaseMediaToBinaryStore(parsed);
+        const { updatedDb } = repairMissingGpsLegDistances(mediaDb);
         onUpdateDb(() => updatedDb);
         setName(updatedDb.vessel.name);
         const importedSyncId = vesselNameToBoatSyncId(updatedDb.vessel.name);

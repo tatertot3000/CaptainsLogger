@@ -4,8 +4,9 @@ import { Geolocation, Position } from '@capacitor/geolocation';
 import type { BackgroundGeolocationPlugin, Location } from '@capacitor-community/background-geolocation';
 import type { ActiveAutoLeg, GpsFix, GpsPollingProfile } from '../types';
 import {
-  haversineDistanceNm,
+  haversineDistanceNmExact,
   haversineDistanceMeters,
+  calculateTrackDistanceNm,
   mpsToKnots,
   isGpsJitter,
   getGpsProfileConfig,
@@ -109,13 +110,17 @@ export function useGpsAutoLeg(
   const foregroundWatchIdRef = useRef<string | number | null>(null);
   const wakeLockRef = useRef<any>(null);
   const activeLegRef = useRef<ActiveAutoLeg | null>(activeLeg);
-  const lastTrackedPosRef = useRef<{ lat: number; lon: number } | null>(
+  const lastTrackedPosRef = useRef<{ lat: number; lon: number; speedKts?: number } | null>(
     activeLeg && activeLeg.fixes.length > 0
       ? {
           lat: activeLeg.fixes[activeLeg.fixes.length - 1].lat,
           lon: activeLeg.fixes[activeLeg.fixes.length - 1].lon,
+          speedKts: activeLeg.fixes[activeLeg.fixes.length - 1].speedKts,
         }
       : null
+  );
+  const lastPersistedCentiNmRef = useRef<number>(
+    activeLeg ? Math.round((activeLeg.distanceNm || 0) * 100) : 0
   );
 
   // Synchronize activeLegRef when activeLeg changes from initial load or external reset
@@ -123,12 +128,17 @@ export function useGpsAutoLeg(
     if (activeLeg) {
       if (!activeLegRef.current || activeLegRef.current.startTime !== activeLeg.startTime) {
         activeLegRef.current = activeLeg;
-      } else if (activeLeg.fixes.length >= activeLegRef.current.fixes.length) {
+        lastPersistedCentiNmRef.current = Math.round((activeLeg.distanceNm || 0) * 100);
+      } else if (
+        activeLeg.fixes.length >= activeLegRef.current.fixes.length &&
+        activeLeg.distanceNm >= activeLegRef.current.distanceNm
+      ) {
         activeLegRef.current = activeLeg;
       }
     } else {
       activeLegRef.current = null;
       lastTrackedPosRef.current = null;
+      lastPersistedCentiNmRef.current = 0;
     }
   }, [activeLeg]);
 
@@ -365,37 +375,41 @@ export function useGpsAutoLeg(
         }
       }
 
-      // Check stationary jitter against last fix
-      const isJitter = lastFix
-        ? isGpsJitter(lastFix, latitude, longitude, accuracyMeters ?? undefined)
+      // Check stationary jitter against last tracked position (or last breadcrumb fix)
+      const referencePos = lastTrackedPosRef.current || lastFix;
+      const isJitter = referencePos
+        ? isGpsJitter(
+            referencePos,
+            latitude,
+            longitude,
+            accuracyMeters ?? undefined,
+            currentSpeedKts
+          )
         : false;
 
-      // Track incremental distance from previous position without compounding
+      // Track incremental distance in exact unrounded NM so 1Hz sub-9m fixes never truncate to 0
       let deltaNm = 0;
       if (!isJitter) {
-        if (lastTrackedPosRef.current) {
-          deltaNm = haversineDistanceNm(
-            lastTrackedPosRef.current.lat,
-            lastTrackedPosRef.current.lon,
-            latitude,
-            longitude
-          );
-        } else if (lastFix) {
-          deltaNm = haversineDistanceNm(
-            lastFix.lat,
-            lastFix.lon,
+        if (referencePos) {
+          deltaNm = haversineDistanceNmExact(
+            referencePos.lat,
+            referencePos.lon,
             latitude,
             longitude
           );
         }
-        lastTrackedPosRef.current = { lat: latitude, lon: longitude };
+        lastTrackedPosRef.current = {
+          lat: latitude,
+          lon: longitude,
+          speedKts: currentSpeedKts,
+        };
       }
 
-      // Record breadcrumb fix if boat moved beyond profile distance filter or interval elapsed
+      // Record breadcrumb fix if initial point or boat moved beyond profile distance filter / interval
       let shouldRecordFix = false;
       if (!lastFix) {
         shouldRecordFix = true;
-      } else {
+      } else if (!isJitter) {
         const profileCfg = getGpsProfileConfig(gpsProfileRef.current);
         const movedMeters = haversineDistanceMeters(
           lastFix.lat,
@@ -406,17 +420,18 @@ export function useGpsAutoLeg(
         const timeSinceLastFixSec = (timestampMs - lastFix.timestamp) / 1000;
 
         if (
-          (!isJitter && movedMeters >= profileCfg.distanceFilterMeters) ||
+          movedMeters >= profileCfg.distanceFilterMeters ||
           timeSinceLastFixSec >= profileCfg.intervalSeconds
         ) {
           shouldRecordFix = true;
         }
       }
 
-      const nextDistanceNm = Number((currentLeg.distanceNm + deltaNm).toFixed(2));
+      // Keep 5 decimal places (~1.85 cm precision) during live accumulation
+      const nextDistanceNm = Number((currentLeg.distanceNm + deltaNm).toFixed(5));
       const nextMaxSpeed = Math.max(currentLeg.maxSpeedKts || 0, currentSpeedKts);
 
-      // Avoid redundant state updates & localStorage JSON serialization when nothing changed
+      // Avoid redundant state updates when nothing changed
       if (
         !shouldRecordFix &&
         nextDistanceNm === currentLeg.distanceNm &&
@@ -448,7 +463,16 @@ export function useGpsAutoLeg(
       // never read stale state and overwrite previous points
       activeLegRef.current = updatedLeg;
       setActiveLeg(updatedLeg);
-      persistActiveLeg(updatedLeg);
+
+      const nextCentiNm = Math.round(nextDistanceNm * 100);
+      if (
+        shouldRecordFix ||
+        nextCentiNm !== lastPersistedCentiNmRef.current ||
+        nextMaxSpeed !== (currentLeg.maxSpeedKts || 0)
+      ) {
+        lastPersistedCentiNmRef.current = nextCentiNm;
+        persistActiveLeg(updatedLeg);
+      }
     },
     [persistActiveLeg]
   );
@@ -712,7 +736,10 @@ export function useGpsAutoLeg(
       };
 
       activeLegRef.current = initialLeg;
-      lastTrackedPosRef.current = currentFix ? { lat: currentFix.lat, lon: currentFix.lon } : null;
+      lastTrackedPosRef.current = currentFix
+        ? { lat: currentFix.lat, lon: currentFix.lon, speedKts: currentFix.speedKts }
+        : null;
+      lastPersistedCentiNmRef.current = 0;
       setActiveLeg(initialLeg);
       setTrackingStatus('tracking');
       setErrorMessage(null);
@@ -770,8 +797,10 @@ export function useGpsAutoLeg(
     if (!current) return null;
 
     stopWatchingPosition();
+    const finalTrackedPos = lastTrackedPosRef.current;
     activeLegRef.current = null;
     lastTrackedPosRef.current = null;
+    lastPersistedCentiNmRef.current = 0;
 
     const arrivalIso = new Date().toISOString();
     const startMs = new Date(current.startTime).getTime();
@@ -781,23 +810,69 @@ export function useGpsAutoLeg(
       (endMs - startMs - (current.totalPausedMs || 0)) / (1000 * 3600)
     );
 
-    const firstFix = current.fixes.length > 0 ? current.fixes[0] : null;
-    const lastFix =
-      currentFix ||
-      (current.fixes.length > 0 ? current.fixes[current.fixes.length - 1] : null);
+    // Ensure the latest fix is appended to trackPoints if newer than the last recorded breadcrumb
+    const finalFixes = current.fixes ? [...current.fixes] : [];
+    if (currentFix && !current.isPaused) {
+      const lastRecorded = finalFixes.length > 0 ? finalFixes[finalFixes.length - 1] : null;
+      if (
+        !lastRecorded ||
+        (currentFix.timestamp > lastRecorded.timestamp &&
+          (currentFix.lat !== lastRecorded.lat || currentFix.lon !== lastRecorded.lon))
+      ) {
+        finalFixes.push(currentFix);
+      }
+    }
 
-    const avgSpeed = Number((current.distanceNm / totalDurationHours).toFixed(1));
+    const firstFix = finalFixes.length > 0 ? finalFixes[0] : null;
+    const lastFix =
+      currentFix || (finalFixes.length > 0 ? finalFixes[finalFixes.length - 1] : null);
+
+    // Include any final unpaused movement from finalTrackedPos to currentFix
+    let accumulatedNm = current.distanceNm || 0;
+    if (currentFix && !current.isPaused && finalTrackedPos) {
+      if (
+        !isGpsJitter(
+          finalTrackedPos,
+          currentFix.lat,
+          currentFix.lon,
+          currentFix.accuracyMeters,
+          currentFix.speedKts
+        )
+      ) {
+        accumulatedNm += haversineDistanceNmExact(
+          finalTrackedPos.lat,
+          finalTrackedPos.lon,
+          currentFix.lat,
+          currentFix.lon
+        );
+      }
+    }
+
+    // Reconcile with breadcrumb path distance (rescues legs where incremental distance wasn't accumulated)
+    const breadcrumbDistanceNm = calculateTrackDistanceNm(finalFixes);
+    const rawDistanceNm =
+      (current.totalPausedMs || 0) === 0
+        ? Math.max(accumulatedNm, breadcrumbDistanceNm)
+        : accumulatedNm > 0
+        ? accumulatedNm
+        : breadcrumbDistanceNm;
+
+    const computedDistanceNm = Number(rawDistanceNm.toFixed(2));
+    const avgSpeed =
+      computedDistanceNm > 0
+        ? Number((computedDistanceNm / totalDurationHours).toFixed(1))
+        : 0;
 
     const summary: CompletedLegSummary = {
       departureTime: current.startTime.slice(0, 16), // YYYY-MM-DDTHH:mm format for HTML datetime-local
       arrivalTime: arrivalIso.slice(0, 16),
-      distanceNm: current.distanceNm,
+      distanceNm: computedDistanceNm,
       departureCoordinates: firstFix ? { lat: firstFix.lat, lon: firstFix.lon } : undefined,
       arrivalCoordinates: lastFix ? { lat: lastFix.lat, lon: lastFix.lon } : undefined,
       maxSpeedKts: current.maxSpeedKts || undefined,
       avgSpeedKts: avgSpeed > 0 ? avgSpeed : undefined,
       elapsedSeconds,
-      trackPoints: current.fixes && current.fixes.length > 0 ? current.fixes : undefined,
+      trackPoints: finalFixes.length > 0 ? finalFixes : undefined,
     };
 
     setActiveLeg(null);

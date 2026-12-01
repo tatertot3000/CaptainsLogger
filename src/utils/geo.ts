@@ -39,7 +39,8 @@ export function haversineDistanceMeters(
 }
 
 /**
- * Calculates Great-Circle distance between two coordinates in Nautical Miles (NM).
+ * Calculates Great-Circle distance between two coordinates in Nautical Miles (NM),
+ * rounded to 2 decimal places for display.
  */
 export function haversineDistanceNm(
   lat1: number,
@@ -49,6 +50,20 @@ export function haversineDistanceNm(
 ): number {
   const meters = haversineDistanceMeters(lat1, lon1, lat2, lon2);
   return Number((meters / METERS_PER_NAUTICAL_MILE).toFixed(2));
+}
+
+/**
+ * Calculates unrounded Great-Circle distance between two coordinates in Nautical Miles (NM).
+ * Used when accumulating high-frequency GPS fixes so sub-9m steps are never truncated to 0.
+ */
+export function haversineDistanceNmExact(
+  lat1: number,
+  lon1: number,
+  lat2: number,
+  lon2: number
+): number {
+  const meters = haversineDistanceMeters(lat1, lon1, lat2, lon2);
+  return meters / METERS_PER_NAUTICAL_MILE;
 }
 
 export function metersToFeet(meters: number): number {
@@ -158,7 +173,8 @@ export function isGpsJitter(
   prevFix: { lat: number; lon: number; speedKts?: number },
   nextLat: number,
   nextLon: number,
-  accuracyMeters?: number
+  accuracyMeters?: number,
+  nextSpeedKts?: number
 ): boolean {
   const distMeters = haversineDistanceMeters(prevFix.lat, prevFix.lon, nextLat, nextLon);
 
@@ -168,11 +184,67 @@ export function isGpsJitter(
   }
 
   // Tiny position shift (< 6 meters) while stationary/drifting
-  if (distMeters < 6 && (prevFix.speedKts == null || prevFix.speedKts < 0.4)) {
+  const effectiveSpeedKts = Math.max(prevFix.speedKts ?? 0, nextSpeedKts ?? 0);
+  if (distMeters < 6 && effectiveSpeedKts < 0.4) {
     return true;
   }
 
   return false;
+}
+
+/**
+ * Computes total nautical miles along an ordered sequence of GPS track fixes,
+ * filtering stationary jitter and summing exact meters before converting to NM.
+ */
+export function calculateTrackDistanceNm(
+  fixes: ReadonlyArray<{
+    lat: number;
+    lon: number;
+    speedKts?: number;
+    accuracyMeters?: number;
+  }>
+): number {
+  if (!fixes || fixes.length < 2) return 0;
+  let totalMeters = 0;
+  let anchor = fixes[0];
+  for (let i = 1; i < fixes.length; i++) {
+    const pt = fixes[i];
+    if (isGpsJitter(anchor, pt.lat, pt.lon, pt.accuracyMeters, pt.speedKts)) {
+      continue;
+    }
+    totalMeters += haversineDistanceMeters(anchor.lat, anchor.lon, pt.lat, pt.lon);
+    anchor = pt;
+  }
+  return totalMeters / METERS_PER_NAUTICAL_MILE;
+}
+
+/**
+ * Derives GPS distance in NM (rounded to 2 decimals) from a saved SailLeg's
+ * recorded trackPoints or departure/arrival coordinates.
+ */
+export function computeLegGpsDistanceNm(leg: {
+  trackPoints?: ReadonlyArray<{
+    lat: number;
+    lon: number;
+    speedKts?: number;
+    accuracyMeters?: number;
+  }>;
+  departureCoordinates?: { lat: number; lon: number };
+  arrivalCoordinates?: { lat: number; lon: number };
+}): number | undefined {
+  if (leg.trackPoints && leg.trackPoints.length >= 2) {
+    const trackNm = Number(calculateTrackDistanceNm(leg.trackPoints).toFixed(2));
+    if (trackNm > 0) return trackNm;
+  }
+  if (leg.departureCoordinates && leg.arrivalCoordinates) {
+    return haversineDistanceNm(
+      leg.departureCoordinates.lat,
+      leg.departureCoordinates.lon,
+      leg.arrivalCoordinates.lat,
+      leg.arrivalCoordinates.lon
+    );
+  }
+  return undefined;
 }
 
 /**

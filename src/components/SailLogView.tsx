@@ -50,6 +50,9 @@ import {
   toMarineCoordinates,
   degreesToCompassWithDegrees,
   formatElapsedDuration,
+  calculateTrackDistanceNm,
+  computeLegGpsDistanceNm,
+  haversineDistanceNm,
   GPS_POLLING_PROFILES,
 } from '../utils/geo';
 import { LegTrackMap, MapLegData } from './LegTrackMap';
@@ -166,6 +169,7 @@ export const SailLogView: React.FC<SailLogViewProps> = ({
   const [legMaxSpeedKts, setLegMaxSpeedKts] = useState<number | undefined>();
   const [legAvgSpeedKts, setLegAvgSpeedKts] = useState<number | undefined>();
   const [legTrackPoints, setLegTrackPoints] = useState<GpsFix[] | undefined>();
+  const [legGpsDistanceNm, setLegGpsDistanceNm] = useState<number | undefined>();
 
   // Map Modal & Live HUD Chart state
   const [mapModalData, setMapModalData] = useState<{
@@ -612,6 +616,7 @@ export const SailLogView: React.FC<SailLogViewProps> = ({
     setLegMaxSpeedKts(undefined);
     setLegAvgSpeedKts(undefined);
     setLegTrackPoints(undefined);
+    setLegGpsDistanceNm(undefined);
 
     setShowLegModal(true);
   };
@@ -622,12 +627,27 @@ export const SailLogView: React.FC<SailLogViewProps> = ({
     setMarkTripCompletedOnSave(false);
     const prevLeg = trip.legs && trip.legs.length > 0 ? trip.legs[trip.legs.length - 1] : null;
     const legNum = (trip.legs?.length || 0) + 1;
+    const gpsComputedNm =
+      summary.distanceNm > 0
+        ? Number(summary.distanceNm.toFixed(2))
+        : summary.trackPoints && summary.trackPoints.length >= 2
+        ? Number(calculateTrackDistanceNm(summary.trackPoints).toFixed(2))
+        : summary.departureCoordinates && summary.arrivalCoordinates
+        ? haversineDistanceNm(
+            summary.departureCoordinates.lat,
+            summary.departureCoordinates.lon,
+            summary.arrivalCoordinates.lat,
+            summary.arrivalCoordinates.lon
+          )
+        : 0;
+
     setLegTitle(`Leg ${legNum}`);
     setLegDeparturePort(prevLeg ? prevLeg.arrivalPort : '');
     setLegArrivalPort('');
     setLegDepartureTime(summary.departureTime || getCurrentLocalDateTime());
     setLegArrivalTime(summary.arrivalTime || getCurrentLocalDateTime());
-    setLegDistanceNm(summary.distanceNm > 0 ? String(summary.distanceNm) : '');
+    setLegGpsDistanceNm(gpsComputedNm);
+    setLegDistanceNm(String(gpsComputedNm));
     setLegPropulsionMode('sail');
     setLegWindSpeed('');
     setLegWindGust('');
@@ -653,7 +673,7 @@ export const SailLogView: React.FC<SailLogViewProps> = ({
     setLegCrewText(prevLeg?.crew && prevLeg.crew.length > 0 ? prevLeg.crew.join(', ') : '');
     setLegAnchorageDetails('');
     setLegNotes(
-      `Logged with GPS AutoLeg: ${summary.distanceNm} NM in ${formatElapsedDuration(summary.elapsedSeconds)}${
+      `Logged with GPS AutoLeg: ${gpsComputedNm} NM in ${formatElapsedDuration(summary.elapsedSeconds)}${
         summary.maxSpeedKts ? `, max SOG ${summary.maxSpeedKts} kts` : ''
       }${summary.avgSpeedKts ? `, avg ${summary.avgSpeedKts} kts` : ''}.`
     );
@@ -704,12 +724,20 @@ export const SailLogView: React.FC<SailLogViewProps> = ({
     setActiveTripForLeg(trip);
     setEditingLeg(leg);
     setMarkTripCompletedOnSave(false);
+    const existingGpsNm = computeLegGpsDistanceNm(leg);
+    setLegGpsDistanceNm(existingGpsNm);
     setLegTitle(leg.title || `Leg ${leg.legNumber}`);
     setLegDeparturePort(leg.departurePort);
     setLegArrivalPort(leg.arrivalPort);
     setLegDepartureTime(leg.departureTime || '');
     setLegArrivalTime(leg.arrivalTime || '');
-    setLegDistanceNm(leg.distanceNm !== undefined ? String(leg.distanceNm) : '');
+    setLegDistanceNm(
+      leg.distanceNm !== undefined
+        ? String(leg.distanceNm)
+        : existingGpsNm !== undefined && existingGpsNm > 0
+        ? String(existingGpsNm)
+        : ''
+    );
     setLegPropulsionMode(leg.propulsionMode);
     setLegWindSpeed(leg.windSpeedKts !== undefined ? String(leg.windSpeedKts) : '');
     setLegWindGust(leg.windGustKts !== undefined ? String(leg.windGustKts) : '');
@@ -950,6 +978,42 @@ export const SailLogView: React.FC<SailLogViewProps> = ({
             }
           : t
       ),
+    }));
+  };
+
+  const handleApplyGpsDistanceToLeg = (tripId: string, legId: string, gpsNm: number) => {
+    onUpdateDb((prev) => ({
+      ...prev,
+      sailTrips: (prev.sailTrips || []).map((t) => {
+        if (t.id !== tripId) return t;
+        return {
+          ...t,
+          legs: (t.legs || []).map((l) => {
+            if (l.id !== legId) return l;
+            let nextAvgSpeed = l.avgSpeedKts;
+            if (l.departureTime && l.arrivalTime) {
+              const depMs = new Date(l.departureTime).getTime();
+              const arrMs = new Date(l.arrivalTime).getTime();
+              if (!isNaN(depMs) && !isNaN(arrMs) && arrMs > depMs) {
+                const durationHours = (arrMs - depMs) / 3600000;
+                if (durationHours >= 0.01) {
+                  const computedAvg = Number((gpsNm / durationHours).toFixed(1));
+                  if (computedAvg > 0) nextAvgSpeed = computedAvg;
+                }
+              }
+            }
+            const nextNotes = l.notes?.includes('Logged with GPS AutoLeg: 0 NM')
+              ? l.notes.replace('Logged with GPS AutoLeg: 0 NM', `Logged with GPS AutoLeg: ${gpsNm} NM`)
+              : l.notes;
+            return {
+              ...l,
+              distanceNm: gpsNm,
+              ...(nextAvgSpeed !== undefined ? { avgSpeedKts: nextAvgSpeed } : {}),
+              ...(nextNotes !== undefined ? { notes: nextNotes } : {}),
+            };
+          }),
+        };
+      }),
     }));
   };
 
@@ -1892,6 +1956,7 @@ export const SailLogView: React.FC<SailLogViewProps> = ({
                           })
                           .map((leg) => {
                           const isLegExpanded = !!expandedLegIds[leg.id];
+                          const legGpsNm = computeLegGpsDistanceNm(leg);
                           const hasExtraDetails =
                             (leg.crew && leg.crew.length > 0) ||
                             leg.notes ||
@@ -1900,7 +1965,8 @@ export const SailLogView: React.FC<SailLogViewProps> = ({
                             leg.pointOfSail ||
                             leg.sailsUsed ||
                             leg.maxSpeedKts !== undefined ||
-                            Boolean(leg.departureCoordinates);
+                            Boolean(leg.departureCoordinates) ||
+                            Boolean(leg.trackPoints && leg.trackPoints.length > 0);
 
                           return (
                             <div
@@ -2014,15 +2080,28 @@ export const SailLogView: React.FC<SailLogViewProps> = ({
                               {isLegExpanded && hasExtraDetails && (
                                 <div className="space-y-2 pt-2 border-t border-slate-800/80 text-xs">
                                   {/* GPS AutoLeg Telemetry Summary */}
-                                  {(leg.departureCoordinates || leg.arrivalCoordinates || leg.maxSpeedKts !== undefined) && (
+                                  {(leg.departureCoordinates ||
+                                    leg.arrivalCoordinates ||
+                                    leg.maxSpeedKts !== undefined ||
+                                    (leg.trackPoints && leg.trackPoints.length > 0)) && (
                                     <div className="flex items-start gap-2 text-slate-300 bg-teal-950/30 border border-teal-500/40 rounded-lg p-2.5 text-[11px] font-mono">
                                       <Radio className="w-3.5 h-3.5 text-teal-400 shrink-0 mt-0.5" />
                                       <div className="space-y-1">
                                         <div className="text-teal-300 font-sans font-bold flex items-center gap-1.5 flex-wrap">
                                           <span>GPS AutoLeg Telemetry Tracked</span>
-                                          {leg.maxSpeedKts !== undefined && (
+                                          {(legGpsNm !== undefined || leg.maxSpeedKts !== undefined) && (
                                             <span className="font-mono text-[10px] text-teal-400 font-normal">
-                                              (Max SOG: {leg.maxSpeedKts} kts{leg.avgSpeedKts ? ` • Avg: ${leg.avgSpeedKts} kts` : ''})
+                                              (
+                                              {legGpsNm !== undefined ? `GPS Track: ${legGpsNm} NM` : ''}
+                                              {legGpsNm !== undefined && leg.maxSpeedKts !== undefined
+                                                ? ' • '
+                                                : ''}
+                                              {leg.maxSpeedKts !== undefined
+                                                ? `Max SOG: ${leg.maxSpeedKts} kts${
+                                                    leg.avgSpeedKts ? ` • Avg: ${leg.avgSpeedKts} kts` : ''
+                                                  }`
+                                                : ''}
+                                              )
                                             </span>
                                           )}
                                         </div>
@@ -2038,20 +2117,37 @@ export const SailLogView: React.FC<SailLogViewProps> = ({
                                             </span>
                                           )}
                                         </div>
-                                         <button
-                                           type="button"
-                                           onClick={() =>
-                                             setMapModalData({
-                                               title: `${leg.title || `Leg #${leg.legNumber}`}: ${leg.departurePort.split(',')[0]} → ${leg.arrivalPort.split(',')[0]}`,
-                                               subtitle: `${leg.distanceNm ? `${leg.distanceNm} NM • ` : ''}${leg.departureTime ? leg.departureTime.replace('T', ' ') : ''}`,
-                                               legs: [leg],
-                                             })
-                                           }
-                                           className="mt-2 inline-flex items-center gap-1.5 bg-teal-900/40 hover:bg-teal-800/60 border border-teal-500/50 text-teal-200 text-xs font-bold px-3 py-1.5 rounded-lg transition cursor-pointer"
-                                         >
-                                           <Compass className="w-3.5 h-3.5 text-teal-400" />
-                                           <span>View GPS Track Map</span>
-                                         </button>
+                                        <div className="mt-2 flex items-center gap-2 flex-wrap font-sans">
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              setMapModalData({
+                                                title: `${leg.title || `Leg #${leg.legNumber}`}: ${leg.departurePort.split(',')[0]} → ${leg.arrivalPort.split(',')[0]}`,
+                                                subtitle: `${leg.distanceNm ? `${leg.distanceNm} NM • ` : ''}${leg.departureTime ? leg.departureTime.replace('T', ' ') : ''}`,
+                                                legs: [leg],
+                                              })
+                                            }
+                                            className="inline-flex items-center gap-1.5 bg-teal-900/40 hover:bg-teal-800/60 border border-teal-500/50 text-teal-200 text-xs font-bold px-3 py-1.5 rounded-lg transition cursor-pointer"
+                                          >
+                                            <Compass className="w-3.5 h-3.5 text-teal-400" />
+                                            <span>View GPS Track Map</span>
+                                          </button>
+                                          {legGpsNm !== undefined &&
+                                            legGpsNm > 0 &&
+                                            leg.distanceNm !== legGpsNm && (
+                                              <button
+                                                type="button"
+                                                onClick={() =>
+                                                  handleApplyGpsDistanceToLeg(trip.id, leg.id, legGpsNm)
+                                                }
+                                                className="inline-flex items-center gap-1.5 bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/50 text-emerald-200 text-xs font-bold px-3 py-1.5 rounded-lg transition cursor-pointer"
+                                                title="Update this leg's distance from its recorded GPS track"
+                                              >
+                                                <Navigation className="w-3.5 h-3.5 text-emerald-400" />
+                                                <span>Apply GPS Distance ({legGpsNm} NM)</span>
+                                              </button>
+                                            )}
+                                        </div>
                                       </div>
                                     </div>
                                   )}
@@ -2457,19 +2553,31 @@ export const SailLogView: React.FC<SailLogViewProps> = ({
             {/* Scrollable Form Body */}
             <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
               {/* GPS AutoLeg Telemetry Banner */}
-              {(legDepartureCoords || legArrivalCoords || legMaxSpeedKts !== undefined) && (
+              {(legDepartureCoords ||
+                legArrivalCoords ||
+                legMaxSpeedKts !== undefined ||
+                legGpsDistanceNm !== undefined ||
+                (legTrackPoints && legTrackPoints.length > 0)) && (
                 <div className="bg-teal-950/40 border border-teal-500/50 rounded-xl p-3 space-y-1.5 text-xs text-teal-200">
                   <div className="flex items-center justify-between gap-2 flex-wrap">
                     <span className="font-bold flex items-center gap-1.5 text-emerald-300">
                       <Radio className="w-3.5 h-3.5 text-emerald-400" />
                       GPS AutoLeg Telemetry Recorded
                     </span>
-                    {legMaxSpeedKts !== undefined && (
-                      <span className="font-mono text-[11px] text-teal-300">
-                        Max Speed: <strong className="text-white">{legMaxSpeedKts} kts</strong>
-                        {legAvgSpeedKts ? ` • Avg: ${legAvgSpeedKts} kts` : ''}
-                      </span>
-                    )}
+                    <span className="font-mono text-[11px] text-teal-300">
+                      {legGpsDistanceNm !== undefined && (
+                        <>
+                          GPS Dist: <strong className="text-white">{legGpsDistanceNm} NM</strong>
+                          {legMaxSpeedKts !== undefined ? ' • ' : ''}
+                        </>
+                      )}
+                      {legMaxSpeedKts !== undefined && (
+                        <>
+                          Max: <strong className="text-white">{legMaxSpeedKts} kts</strong>
+                          {legAvgSpeedKts ? ` • Avg: ${legAvgSpeedKts} kts` : ''}
+                        </>
+                      )}
+                    </span>
                   </div>
                   <div className="text-[11px] font-mono text-slate-300 flex items-center gap-2 flex-wrap">
                     {legDepartureCoords && (
@@ -2615,9 +2723,26 @@ export const SailLogView: React.FC<SailLogViewProps> = ({
             {/* Distance & Propulsion Mode */}
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs text-slate-400 mb-1 font-semibold">
-                  Distance (Nautical Miles)
-                </label>
+                <div className="flex items-center justify-between gap-1 mb-1">
+                  <label className="block text-xs text-slate-400 font-semibold">
+                    Distance (NM)
+                  </label>
+                  {legGpsDistanceNm !== undefined &&
+                    (legDistanceNm !== '' && Number(legDistanceNm) === legGpsDistanceNm ? (
+                      <span className="text-[10px] font-mono font-semibold text-emerald-300 bg-emerald-950/60 border border-emerald-700/50 px-1.5 py-0.5 rounded">
+                        GPS Auto
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setLegDistanceNm(String(legGpsDistanceNm))}
+                        className="text-[10px] font-mono font-semibold text-teal-300 hover:text-teal-200 bg-teal-950/60 hover:bg-teal-900/60 border border-teal-700/60 px-1.5 py-0.5 rounded transition cursor-pointer"
+                        title="Populate distance from GPS track"
+                      >
+                        Use GPS ({legGpsDistanceNm})
+                      </button>
+                    ))}
+                </div>
                 <input
                   type="number"
                   step="0.01"
