@@ -49,6 +49,7 @@ import { FuelLogView } from './components/FuelLogView';
 import { PartsCatalogView } from './components/PartsCatalogView';
 import { BackupSettingsView } from './components/BackupSettingsView';
 import { EngineHoursModal } from './components/EngineHoursModal';
+import { AppTutorialModal, hasCompletedTutorial } from './components/AppTutorialModal';
 
 type ActiveTab = 'maintenance' | 'sail' | 'fuel' | 'parts' | 'settings';
 
@@ -59,6 +60,7 @@ export const App: React.FC = () => {
   const [showEngineHoursModal, setShowEngineHoursModal] = useState(false);
   const [showInsigniaModal, setShowInsigniaModal] = useState(false);
   const [showManualsModal, setShowManualsModal] = useState(false);
+  const [showTutorial, setShowTutorial] = useState<boolean>(() => !hasCompletedTutorial());
   const [highlightedPartId, setHighlightedPartId] = useState<string | null>(null);
 
   const [supabaseConfig, setSupabaseConfig] = useState<SupabaseSyncConfig>(() =>
@@ -658,6 +660,7 @@ export const App: React.FC = () => {
             onSaveSupabaseConfig={handleSaveSupabaseConfig}
             syncReport={syncReport}
             onTriggerManualSync={(dir) => syncAllLayers(db, supabaseConfig, dir)}
+            onOpenTutorial={() => setShowTutorial(true)}
           />
         )}
       </main>
@@ -890,6 +893,12 @@ export const App: React.FC = () => {
           </div>
         </div>
       )}
+      {/* First-Run & Replayable App Tutorial Walkthrough */}
+      <AppTutorialModal
+        isOpen={showTutorial}
+        onSelectTab={setActiveTab}
+        onClose={() => setShowTutorial(false)}
+      />
     </div>
   );
 };

@@ -12,6 +12,7 @@ import {
   EyeOff,
   FileSpreadsheet,
   HardDrive,
+  HelpCircle,
   Image as ImageIcon,
   Layers,
   Pencil,
@@ -58,6 +59,7 @@ interface BackupSettingsViewProps {
   onSaveSupabaseConfig: (config: SupabaseSyncConfig) => void;
   syncReport: SyncStatusReport;
   onTriggerManualSync: (direction?: 'auto' | 'push' | 'pull') => Promise<void>;
+  onOpenTutorial?: () => void;
 }
 
 const STANDARD_CATEGORIES: string[] = [
@@ -79,6 +81,7 @@ export const BackupSettingsView: React.FC<BackupSettingsViewProps> = ({
   onSaveSupabaseConfig,
   syncReport,
   onTriggerManualSync,
+  onOpenTutorial,
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
@@ -498,6 +501,31 @@ export const BackupSettingsView: React.FC<BackupSettingsViewProps> = ({
         <div className="bg-emerald-500/20 border border-emerald-500/50 text-emerald-200 px-4 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-2">
           <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
           <span>{statusMessage}</span>
+        </div>
+      )}
+
+      {/* App Tutorial & Setup Walkthrough */}
+      {onOpenTutorial && (
+        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 flex items-center justify-between gap-3 flex-wrap">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-sky-500/15 border border-sky-500/40 flex items-center justify-center shrink-0">
+              <HelpCircle className="w-4 h-4 text-sky-400" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-sm font-bold text-white">App Tutorial &amp; Setup Guide</div>
+              <p className="text-xs text-slate-400">
+                Walk through Settings, Passage Log, Maintenance, Fuel Log, and Parts Locker.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onOpenTutorial}
+            className="flex items-center gap-1.5 bg-sky-500/20 hover:bg-sky-500/30 border border-sky-500/50 text-sky-200 text-xs font-bold px-3.5 py-2 rounded-xl transition cursor-pointer shrink-0"
+          >
+            <HelpCircle className="w-3.5 h-3.5 text-sky-400" />
+            <span>Show Tutorial</span>
+          </button>
         </div>
       )}
 
