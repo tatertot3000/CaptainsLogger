@@ -133,7 +133,7 @@ const TUTORIAL_PAGES: TutorialPage[] = [
         iconColor: 'text-sky-400',
         title: 'Vessel Profile & Engine Hours',
         description:
-          'Enter your boat name, make/model, engine model, starting engine hours, fuel tank capacity, fuel type, and average burn rate (GPH).',
+          'Enter your boat name, make/model, engine model, starting engine hours, fuel tank capacity, fuel type, and a starting burn rate (GPH) baseline before fill-ups are logged.',
       },
       {
         icon: Anchor,
@@ -261,7 +261,7 @@ const TUTORIAL_PAGES: TutorialPage[] = [
     title: 'Fuel Log & Tank Level Estimator',
     subtitle:
       'Monitor your estimated tank level at sea, track refueling costs, and log diesel/gas additives automatically.',
-    tip: 'Keep your Vessel Tank Capacity & Burn Rate (GPH) accurate in Settings for the best live tank estimate.',
+    tip: 'Your Settings burn rate (GPH) is used as a starting baseline — after 2+ fill-ups with advancing engine hours, GPH is auto-calculated from your actual fuel logs.',
     headerIcon: Fuel,
     accentBg: 'bg-cyan-500/15',
     accentBorder: 'border-cyan-500/40',
@@ -277,9 +277,9 @@ const TUTORIAL_PAGES: TutorialPage[] = [
       {
         icon: FileText,
         iconColor: 'text-sky-400',
-        title: 'Fill-Up & Burn Rate History',
+        title: 'Auto-Calculated GPH & Fill-Up History',
         description:
-          'Log gallons added, price per gallon, full vs. partial fills, and engine hours to track real-world fuel economy.',
+          'Log gallons added, price per gallon, full vs. partial fills, and engine hours. After 2 or more fill-ups, your real-world GPH is auto-calculated from runtime and gallons burned.',
       },
       {
         icon: Gauge,
