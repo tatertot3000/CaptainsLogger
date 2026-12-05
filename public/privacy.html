@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Privacy Policy — Captain's Logger</title>
+    <style>
+      :root {
+        color-scheme: dark;
+      }
+      body {
+        margin: 0;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        background: #020617;
+        color: #e2e8f0;
+        line-height: 1.65;
+      }
+      main {
+        max-width: 760px;
+        margin: 0 auto;
+        padding: 2rem 1.25rem 4rem;
+      }
+      h1 {
+        font-size: 1.75rem;
+        color: #ffffff;
+        margin-bottom: 0.25rem;
+      }
+      .meta {
+        color: #94a3b8;
+        font-size: 0.9rem;
+        margin-bottom: 2rem;
+        padding-bottom: 1rem;
+        border-bottom: 1px solid #1e293b;
+      }
+      h2 {
+        font-size: 1.15rem;
+        color: #38bdf8;
+        margin-top: 1.75rem;
+        margin-bottom: 0.5rem;
+      }
+      p,
+      li {
+        color: #cbd5e1;
+        font-size: 0.96rem;
+      }
+      ul {
+        padding-left: 1.25rem;
+      }
+      li {
+        margin-bottom: 0.45rem;
+      }
+      code {
+        background: #0f172a;
+        border: 1px solid #1e293b;
+        padding: 0.1rem 0.35rem;
+        border-radius: 0.3rem;
+        font-size: 0.88em;
+        color: #7dd3fc;
+      }
+      a {
+        color: #38bdf8;
+      }
+      .card {
+        background: #0f172a;
+        border: 1px solid #1e293b;
+        border-radius: 0.75rem;
+        padding: 1rem 1.15rem;
+        margin-top: 1rem;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Privacy Policy — Captain's Logger</h1>
+      <div class="meta">
+        <strong>Effective Date:</strong> December 4, 2026 &nbsp;•&nbsp;
+        <strong>Developer:</strong> Eddie Fiorelli &nbsp;•&nbsp;
+        <strong>Package:</strong> <code>com.captainslogger.app</code>
+      </div>
+
+      <div class="card">
+        <strong>Summary:</strong> Captain's Logger is an offline-first vessel logbook. We do not
+        operate central servers, require accounts, show ads, or collect, sell, or share your data.
+      </div>
+
+      <h2>1. Data Stored on Your Device</h2>
+      <p>
+        All information you enter—including vessel profile, engine hours, maintenance schedules,
+        service logs, fuel fill-ups, spare parts inventory, voyage/passage logs, notes, photos, and
+        PDF manuals/invoices—is stored locally on your device using app-private storage, IndexedDB,
+        and local storage.
+      </p>
+
+      <h2>2. Permissions &amp; How They Are Used</h2>
+      <ul>
+        <li>
+          <strong>Precise &amp; Background Location:</strong> Used <em>only</em> when you explicitly
+          start <strong>GPS AutoLeg</strong> passage tracking or arm <strong>Anchor Watch</strong>.
+          An active Android foreground notification runs while tracking so your vessel's route,
+          speed, distance, and anchor swing radius remain accurate even when the screen is locked.
+          Location data stays on your device unless you enable your own Cloud Sync.
+        </li>
+        <li>
+          <strong>Photos, Media &amp; Files:</strong> Used only when you choose to attach photos or
+          PDF manuals/invoices via the system picker, or export a backup/CSV report.
+        </li>
+      </ul>
+
+      <h2>3. Optional Cloud Sync (User-Managed Supabase)</h2>
+      <p>
+        Captain's Logger includes an optional Cloud Sync feature in <strong>Settings</strong>
+        (disabled by default). If you enter your own Supabase Project URL and API Key, your logbook
+        and media sync directly between your devices and <strong>your own</strong> Supabase project
+        over HTTPS. The developer cannot access your Supabase credentials or data.
+      </p>
+
+      <h2>4. Third-Party Services &amp; No Tracking</h2>
+      <ul>
+        <li>
+          <strong>Map Tiles:</strong> Opening a GPS route map loads public map tiles from
+          OpenStreetMap and OpenSeaMap over HTTPS.
+        </li>
+        <li>
+          <strong>No Ads or Analytics:</strong> The app contains no advertising SDKs, behavioral
+          analytics, or third-party trackers.
+        </li>
+      </ul>
+
+      <h2>5. Data Retention &amp; Deletion</h2>
+      <p>
+        You can delete individual entries, photos, or PDFs anytime, use
+        <strong>Settings → Clear All Entries</strong>, or uninstall the app to remove all local
+        data. If you enabled your own Supabase sync, you can delete synced data directly in your
+        Supabase dashboard.
+      </p>
+
+      <h2>6. Children's Privacy</h2>
+      <p>
+        Captain's Logger is not directed at children under 13 and does not knowingly collect
+        personal information from children.
+      </p>
+
+      <h2>7. Contact</h2>
+      <p>
+        Questions about this Privacy Policy? Contact us at
+        <code>[INSERT YOUR SUPPORT EMAIL]</code> or via
+        <a href="https://github.com/tatertot3000/CaptainsLogger/issues" target="_blank" rel="noopener noreferrer">
+          GitHub Issues
+        </a>.
+      </p>
+    </main>
+  </body>
+</html>
