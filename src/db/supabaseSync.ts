@@ -96,14 +96,15 @@ export function loadSupabaseConfig(): SupabaseSyncConfig {
     const raw = localStorage.getItem(SUPABASE_CONFIG_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<SupabaseSyncConfig>;
-      const url = formatSupabaseUrl(parsed.supabaseUrl ?? envUrl);
-      const key = (parsed.supabaseAnonKey ?? envKey).trim();
+      const url = formatSupabaseUrl(parsed.supabaseUrl || envUrl);
+      const key = (parsed.supabaseAnonKey || envKey).trim();
       const boatSyncId = (parsed.boatSyncId || envBoatId).trim();
+      const hasSavedCreds = Boolean(parsed.supabaseUrl && parsed.supabaseAnonKey);
       return {
         supabaseUrl: url,
         supabaseAnonKey: key,
         boatSyncId,
-        enabled: Boolean(parsed.enabled ?? (url && key)),
+        enabled: hasSavedCreds ? Boolean(parsed.enabled) : Boolean(url && key),
       };
     }
   } catch {

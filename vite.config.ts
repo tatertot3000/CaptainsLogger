@@ -4,6 +4,10 @@ import { VitePWA } from 'vite-plugin-pwa';
 import { localDiskDbPlugin } from './vite-disk-plugin';
 // @ts-ignore
 import { execSync } from 'child_process';
+// @ts-ignore
+import fs from 'fs';
+// @ts-ignore
+import path from 'path';
 
 declare const process: any;
 
@@ -28,16 +32,46 @@ const getAppVersion = (): string => {
 
 const appVersion = getAppVersion();
 
-export default defineConfig({
-  base: './',
-  define: {
-    'import.meta.env.VITE_APP_VERSION': JSON.stringify(appVersion),
-  },
-  plugins: [
-    react(),
-    localDiskDbPlugin(),
-    VitePWA({
+export default defineConfig(({ mode }) => {
+  const isDevTest = mode === 'devtest';
+  const allowEnvCredentials = mode === 'devtest' || mode === 'development';
+
+  return {
+    base: './',
+    define: {
+      'import.meta.env.VITE_APP_VERSION': JSON.stringify(appVersion),
+      'import.meta.env.VITE_IS_DEVTEST': JSON.stringify(isDevTest),
+      // Hard safety guard: strip any VITE_SUPABASE_* env vars from production & demo builds
+      ...(!allowEnvCredentials
+        ? {
+            'import.meta.env.VITE_SUPABASE_URL': JSON.stringify(''),
+            'import.meta.env.VITE_SUPABASE_ANON_KEY': JSON.stringify(''),
+            'import.meta.env.VITE_BOAT_SYNC_ID': JSON.stringify(''),
+          }
+        : {}),
+    },
+    plugins: [
+      react(),
+      localDiskDbPlugin(),
+      {
+        name: 'devtest-release-guard-marker',
+        writeBundle(options) {
+          const outDir = options.dir || 'dist';
+          const flagPath = path.resolve(outDir, 'devtest-mode.flag');
+          if (isDevTest) {
+            fs.writeFileSync(
+              flagPath,
+              'DEVTEST BUILD — DO NOT PACKAGE INTO RELEASE AAB\n',
+              'utf8'
+            );
+          } else if (fs.existsSync(flagPath)) {
+            fs.unlinkSync(flagPath);
+          }
+        },
+      },
+      VitePWA({
       registerType: 'autoUpdate',
+      injectRegister: false,
       includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png'],
       manifest: {
         name: "Captain's Logger — Sailboat Maintenance & Fuel Log",
@@ -74,6 +108,9 @@ export default defineConfig({
         ],
       },
       workbox: {
+        skipWaiting: true,
+        clientsClaim: true,
+        cleanupOutdatedCaches: true,
         globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'],
         navigateFallbackDenylist: [/^\/api\//],
       },
@@ -90,4 +127,5 @@ export default defineConfig({
       },
     },
   },
+  };
 });

@@ -1644,8 +1644,8 @@ export const MaintenanceView: React.FC<MaintenanceViewProps> = ({
               >
                 <div className="space-y-2">
                   {/* Row 1: Category, Status, Manual Badges and Log Done Button */}
-                  <div className="flex items-center justify-between gap-2 flex-wrap">
-                    <div className="flex items-center gap-2 flex-wrap min-w-0">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-1.5 flex-wrap min-w-0 flex-1">
                       <span className="text-[11px] font-medium uppercase tracking-wider px-2 py-0.5 rounded bg-slate-800 text-slate-300">
                         {schedule.category}
                       </span>
@@ -1715,7 +1715,7 @@ export const MaintenanceView: React.FC<MaintenanceViewProps> = ({
                       )}
                       <span className="w-full break-words">{schedule.title}</span>
                     </h3>
-                    <p className="text-xs text-slate-400 mt-1 pl-5.5">{summaryText}</p>
+                    <p className="text-xs text-slate-400 mt-1 pl-5.5 break-words">{summaryText}</p>
                   </button>
                 </div>
 
@@ -2317,9 +2317,9 @@ export const MaintenanceView: React.FC<MaintenanceViewProps> = ({
                   className="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-2.5"
                 >
                   <div className="space-y-2">
-                    {/* Row 1: Badges & Right-Aligned Engine Hours/Cost/Actions */}
-                    <div className="flex items-center justify-between gap-2 flex-wrap">
-                      <div className="flex items-center gap-2 flex-wrap">
+                    {/* Row 1: Badges, Date, Invoice & Edit Button */}
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-2 flex-wrap min-w-0">
                         <span className="text-[11px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded bg-slate-800 text-sky-300">
                           {log.category}
                         </span>
@@ -2371,48 +2371,49 @@ export const MaintenanceView: React.FC<MaintenanceViewProps> = ({
                         )}
                       </div>
 
-                      <div className="text-right text-xs shrink-0 flex items-center gap-2 ml-auto">
-                        <div>
-                          <div className="text-sky-400 font-mono font-bold flex items-center justify-end gap-1">
-                            <Gauge className="w-3.5 h-3.5" />
-                            <span>{log.engineHours} hrs</span>
-                          </div>
-                          {log.cost > 0 && (
-                            <div className="text-emerald-400 font-semibold mt-0.5">
-                              ${log.cost.toFixed(2)}
-                            </div>
-                          )}
-                        </div>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            openEditLogModal(log);
-                          }}
-                          className="p-1.5 text-slate-400 hover:text-sky-300 hover:bg-slate-800 rounded-lg transition"
-                          title="Edit service log entry"
-                        >
-                          <Pencil className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          openEditLogModal(log);
+                        }}
+                        className="p-1.5 -mt-1 -mr-1 text-slate-400 hover:text-sky-300 hover:bg-slate-800 rounded-lg transition shrink-0"
+                        title="Edit service log entry"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                      </button>
                     </div>
 
-                    {/* Row 2: Dedicated Full-Width Log Title */}
-                    <button
-                      type="button"
-                      onClick={() => toggleLogExpanded(log.id)}
-                      className="text-left w-full group cursor-pointer block pt-0.5"
-                      title={isLogExpanded ? 'Click to collapse log details' : 'Click to expand log details'}
-                    >
-                      <h4 className="text-sm sm:text-base font-bold text-slate-100 group-hover:text-sky-300 transition flex items-start gap-1.5 w-full">
-                        {isLogExpanded ? (
-                          <ChevronDown className="w-4 h-4 text-sky-400 shrink-0 mt-1" />
-                        ) : (
-                          <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-sky-400 shrink-0 mt-1" />
+                    {/* Row 2: Log Title (Left) & Engine Hours / Cost (Right, Vertically Aligned) */}
+                    <div className="flex items-center justify-between gap-3 pt-0.5">
+                      <button
+                        type="button"
+                        onClick={() => toggleLogExpanded(log.id)}
+                        className="text-left flex-1 min-w-0 group cursor-pointer"
+                        title={isLogExpanded ? 'Click to collapse log details' : 'Click to expand log details'}
+                      >
+                        <h4 className="text-sm sm:text-base font-bold text-slate-100 group-hover:text-sky-300 transition flex items-start gap-1.5 w-full">
+                          {isLogExpanded ? (
+                            <ChevronDown className="w-4 h-4 text-sky-400 shrink-0 mt-0.5" />
+                          ) : (
+                            <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-sky-400 shrink-0 mt-0.5" />
+                          )}
+                          <span className="break-words">{log.title}</span>
+                        </h4>
+                      </button>
+
+                      <div className="text-right text-xs shrink-0">
+                        <div className="text-sky-400 font-mono font-bold flex items-center justify-end gap-1">
+                          <Gauge className="w-3.5 h-3.5" />
+                          <span>{log.engineHours} hrs</span>
+                        </div>
+                        {log.cost > 0 && (
+                          <div className="text-emerald-400 font-semibold mt-0.5">
+                            ${log.cost.toFixed(2)}
+                          </div>
                         )}
-                        <span className="w-full break-words">{log.title}</span>
-                      </h4>
-                    </button>
+                      </div>
+                    </div>
                   </div>
 
                   {isLogExpanded && (

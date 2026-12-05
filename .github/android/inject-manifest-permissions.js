@@ -328,3 +328,32 @@ if (fs.existsSync(bgPluginPath)) {
   fs.writeFileSync(bgPluginPath, pluginCode, 'utf8');
   console.log('Successfully patched BackgroundGeolocation.java for notification icon resilience and permissions');
 }
+
+// Inject Gradle Release safety guard so devtest credentials can NEVER be packaged into a Release APK / Play Store AAB
+const appGradlePath = path.resolve(__dirname, '../../android/app/build.gradle');
+if (fs.existsSync(appGradlePath)) {
+  let gradleContent = fs.readFileSync(appGradlePath, 'utf8');
+  if (!gradleContent.includes('devtest-mode.flag')) {
+    const releaseGuardSnippet = `
+
+// Safety Guard: Block Release builds if devtest credentials are present in Android assets
+tasks.matching {
+    it.name.toLowerCase().contains("release") &&
+    (it.name.startsWith("merge") || it.name.startsWith("bundle") || it.name.startsWith("assemble"))
+}.configureEach {
+    doFirst {
+        def devtestFlag = file("src/main/assets/public/devtest-mode.flag")
+        if (devtestFlag.exists()) {
+            throw new GradleException(
+                "BLOCKED RELEASE BUILD: Android assets currently contain devtest credentials (devtest-mode.flag). " +
+                "Run 'npm run build:android' first to strip test credentials before generating a Release bundle."
+            )
+        }
+    }
+}
+`;
+    gradleContent = gradleContent.trimEnd() + releaseGuardSnippet;
+    fs.writeFileSync(appGradlePath, gradleContent, 'utf8');
+    console.log('Successfully injected Release safety guard into android/app/build.gradle');
+  }
+}

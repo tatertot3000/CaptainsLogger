@@ -444,9 +444,19 @@ export const App: React.FC = () => {
               )}
             </button>
             <div className="min-w-0 flex-1">
-              <h1 className="text-xs sm:text-sm font-extrabold text-white tracking-tight truncate leading-tight">
-                {db.vessel.name}
-              </h1>
+              <div className="flex items-center gap-1.5 min-w-0">
+                <h1 className="text-xs sm:text-sm font-extrabold text-white tracking-tight truncate leading-tight">
+                  {db.vessel.name}
+                </h1>
+                {Boolean(import.meta.env.VITE_IS_DEVTEST) && (
+                  <span
+                    className="text-[9px] font-mono font-bold uppercase px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 shrink-0"
+                    title="Dev Test build using .env.devtest.local credentials (blocked from Release AAB)"
+                  >
+                    DEV TEST
+                  </span>
+                )}
+              </div>
               {(db.vessel.boatMakeModel || db.vessel.engineMakeModel) && (
                 <p className="text-[10px] sm:text-[11px] text-slate-400 truncate leading-tight">
                   {db.vessel.boatMakeModel && <span>{db.vessel.boatMakeModel}</span>}

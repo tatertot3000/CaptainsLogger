@@ -1615,17 +1615,17 @@ export const SailLogView: React.FC<SailLogViewProps> = ({
                 className="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-3 shadow-sm hover:border-slate-700 transition"
               >
                 {/* Trip Header (Clickable to toggle collapse/expand) */}
-                <div className="space-y-2">
-                  {/* Row 1: Status & Date Badges + Stats & Action Buttons */}
-                  <div className="flex items-center justify-between gap-2 flex-wrap">
-                    <div className="flex items-center gap-2 flex-wrap min-w-0">
+                <div className="space-y-1.5">
+                  {/* Row 1: Status & Date Badges + Edit/Delete Actions (Single non-wrapping row) */}
+                  <div className="flex items-center justify-between gap-1.5">
+                    <div className="flex items-center gap-1.5 min-w-0 flex-1 overflow-hidden">
                       <button
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
                           handleToggleTripStatus(trip.id);
                         }}
-                        className={`text-[11px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full border flex items-center gap-1 transition cursor-pointer hover:scale-105 ${
+                        className={`text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full border flex items-center gap-1 transition cursor-pointer shrink-0 ${
                           trip.status === 'underway'
                             ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40 hover:bg-emerald-500/30'
                             : 'bg-sky-500/20 text-sky-300 border-sky-500/40 hover:bg-sky-500/30'
@@ -1655,14 +1655,54 @@ export const SailLogView: React.FC<SailLogViewProps> = ({
                         )}
                       </button>
 
-                      <span className="text-xs text-slate-400 flex items-center gap-1">
-                        <Calendar className="w-3 h-3 text-slate-500" />
-                        {trip.startDate}
-                        {trip.endDate && trip.endDate !== trip.startDate && ` → ${trip.endDate}`}
+                      <span className="text-[11px] text-slate-400 flex items-center gap-1 min-w-0 truncate">
+                        <Calendar className="w-3 h-3 text-slate-500 shrink-0" />
+                        <span className="truncate">
+                          {trip.startDate}
+                          {trip.endDate && trip.endDate !== trip.startDate && ` → ${trip.endDate}`}
+                        </span>
                       </span>
                     </div>
 
-                    <div className="text-right text-xs shrink-0 ml-auto">
+                    {/* Trip actions pinned top-right */}
+                    <div className="flex items-center gap-0.5 shrink-0 -mr-1">
+                      <button
+                        type="button"
+                        onClick={() => openEditTripModal(trip)}
+                        className="p-1 text-slate-400 hover:text-sky-300 hover:bg-slate-800 rounded-lg transition"
+                        title="Edit voyage details"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteTrip(trip.id)}
+                        className="p-1 text-slate-500 hover:text-rose-400 hover:bg-rose-950/30 rounded-lg transition"
+                        title="Delete voyage"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Row 2: Voyage Title Aligned with Distance & Leg Count */}
+                  <div className="flex items-center justify-between gap-3">
+                    <button
+                      type="button"
+                      onClick={() => toggleTripExpanded(trip.id)}
+                      className="min-w-0 text-left flex-1 group cursor-pointer"
+                    >
+                      <h3 className="text-base font-bold text-slate-100 group-hover:text-sky-300 transition flex items-start gap-1.5">
+                        {isExpanded ? (
+                          <ChevronDown className="w-4 h-4 text-sky-400 shrink-0 mt-1" />
+                        ) : (
+                          <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-sky-400 shrink-0 mt-1" />
+                        )}
+                        <span className="break-words">{trip.title}</span>
+                      </h3>
+                    </button>
+
+                    <div className="text-right text-xs shrink-0 leading-tight">
                       <div className="text-teal-400 font-mono font-bold flex items-center justify-end gap-1">
                         <Navigation className="w-3.5 h-3.5" />
                         <span>{Number(tripNm.toFixed(2))} NM</span>
@@ -1672,48 +1712,10 @@ export const SailLogView: React.FC<SailLogViewProps> = ({
                       </div>
                     </div>
                   </div>
-
-                  {/* Row 2: Voyage Title Aligned with Edit & Delete Actions */}
-                  <div className="flex items-center justify-between gap-2 pt-0.5">
-                    <button
-                      type="button"
-                      onClick={() => toggleTripExpanded(trip.id)}
-                      className="min-w-0 text-left flex-1 group cursor-pointer"
-                    >
-                      <h3 className="text-base font-bold text-slate-100 group-hover:text-sky-300 transition flex items-center gap-1.5">
-                        {isExpanded ? (
-                          <ChevronDown className="w-4 h-4 text-sky-400 shrink-0" />
-                        ) : (
-                          <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-sky-400 shrink-0" />
-                        )}
-                        <span className="break-words">{trip.title}</span>
-                      </h3>
-                    </button>
-
-                    {/* Trip actions aligned with Title */}
-                    <div className="flex items-center gap-1 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => openEditTripModal(trip)}
-                        className="p-1.5 text-slate-400 hover:text-sky-300 hover:bg-slate-800 rounded-lg transition"
-                        title="Edit voyage details"
-                      >
-                        <Pencil className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteTrip(trip.id)}
-                        className="p-1.5 text-slate-500 hover:text-rose-400 hover:bg-rose-950/30 rounded-lg transition"
-                        title="Delete voyage"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
                 </div>
 
                 {trip.tripNotes && (
-                  <p className="text-xs text-slate-300 leading-relaxed italic border-t border-slate-800/60 pt-2">
+                  <p className="text-xs text-slate-300 leading-relaxed italic border-t border-slate-800/60 pt-2 break-words">
                     "{trip.tripNotes}"
                   </p>
                 )}
@@ -1973,7 +1975,7 @@ export const SailLogView: React.FC<SailLogViewProps> = ({
                               key={leg.id}
                               className="bg-slate-950/80 border border-slate-800 rounded-lg p-3 text-xs text-slate-300 space-y-2 transition hover:border-slate-700"
                             >
-                              <div className="flex items-center justify-between gap-2">
+                              <div className="flex items-start justify-between gap-2">
                                 <button
                                   type="button"
                                   onClick={() => toggleLegExpanded(leg.id)}
