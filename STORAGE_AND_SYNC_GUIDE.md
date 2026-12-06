@@ -85,24 +85,24 @@ create policy "Allow anon read/write by boat_id"
 ```
 
 ### Step 3: Enter Your Project Credentials into the App
-1. In your Supabase dashboard, click **Project Settings** (gear icon) → **API**.
+1. In your Supabase dashboard, click **Project Settings** (gear icon) → **API Keys**.
 2. Copy two values:
    * **Project URL** (e.g. `https://your-project-id.supabase.co`)
-   * **Project API Keys → `anon` `public` key** (a long string starting with `eyJ...`)
-3. In **Captain's Logger**, open the **Boat & Backup** tab, scroll to **Option B • Supabase Cloud Sync**.
-4. Enter your **Project URL**, **Anon Key**, and a **Boat Sync ID** (e.g. `windward-spirit-main`).  
+   * **Publishable API key** (starts with `sb_publishable_...`)
+3. In **Captain's Logger**, open the **Settings** tab and scroll to **Option B • Supabase Cloud Sync**.
+4. Enter your **Project URL**, **Publishable API Key**, and a **Boat Sync ID** (e.g. `windward-spirit-main`).  
    *(Use the exact same Boat Sync ID on all your devices to sync to the same vessel).*
 5. Check **Enable Auto-Sync** and click **Save & Connect Cloud**.
 
 ---
 
-## 4. Optional: Pre-configuring Credentials via `.env.local`
+## 4. Optional: Pre-configuring Test Credentials via `.env.devtest.local`
 
-You can pre-configure credentials by creating a `.env.local` file in your repository root:
+For local Android Studio testing (`npm run build:android:test`), you can place credentials in `.env.devtest.local` (git-ignored and blocked from release builds):
 
 ```env
 VITE_SUPABASE_URL=https://your-project-id.supabase.co
-VITE_SUPABASE_ANON_KEY=your-anon-public-key-here
+VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_your_key_here
 VITE_BOAT_SYNC_ID=windward-spirit-main
 ```
 

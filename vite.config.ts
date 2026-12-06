@@ -20,6 +20,17 @@ const getAppVersion = (): string => {
     return `v1.0.${process.env.GITHUB_RUN_NUMBER}`;
   }
   try {
+    const gradlePath = path.resolve('android/app/build.gradle');
+    if (fs.existsSync(gradlePath)) {
+      const gradleText = fs.readFileSync(gradlePath, 'utf8');
+      const match = gradleText.match(/versionName\s+["']([^"']+)["']/);
+      if (match?.[1]) {
+        const v = match[1].trim();
+        return v.startsWith('v') ? v : `v${v}`;
+      }
+    }
+  } catch {}
+  try {
     const gitCount = execSync('git rev-list --count HEAD', { stdio: ['ignore', 'pipe', 'ignore'] })
       .toString()
       .trim();
@@ -45,7 +56,7 @@ export default defineConfig(({ mode }) => {
       ...(!allowEnvCredentials
         ? {
             'import.meta.env.VITE_SUPABASE_URL': JSON.stringify(''),
-            'import.meta.env.VITE_SUPABASE_ANON_KEY': JSON.stringify(''),
+            'import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY': JSON.stringify(''),
             'import.meta.env.VITE_BOAT_SYNC_ID': JSON.stringify(''),
           }
         : {}),

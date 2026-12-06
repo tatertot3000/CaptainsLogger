@@ -89,14 +89,14 @@ export const BackupSettingsView: React.FC<BackupSettingsViewProps> = ({
 
   // Supabase form state
   const [sbUrl, setSbUrl] = useState(supabaseConfig.supabaseUrl);
-  const [sbKey, setSbKey] = useState(supabaseConfig.supabaseAnonKey);
+  const [sbKey, setSbKey] = useState(supabaseConfig.supabasePublishableKey);
   const [sbBoatId, setSbBoatId] = useState(supabaseConfig.boatSyncId);
   const [sbEnabled, setSbEnabled] = useState(supabaseConfig.enabled);
   const [showSbKey, setShowSbKey] = useState(false);
 
   useEffect(() => {
     setSbUrl(supabaseConfig.supabaseUrl);
-    setSbKey(supabaseConfig.supabaseAnonKey);
+    setSbKey(supabaseConfig.supabasePublishableKey);
     setSbBoatId(supabaseConfig.boatSyncId);
     setSbEnabled(supabaseConfig.enabled);
   }, [supabaseConfig]);
@@ -107,7 +107,7 @@ export const BackupSettingsView: React.FC<BackupSettingsViewProps> = ({
     setSbEnabled(false);
     onSaveSupabaseConfig({
       supabaseUrl: '',
-      supabaseAnonKey: '',
+      supabasePublishableKey: '',
       boatSyncId: sbBoatId || 'boat-sync',
       enabled: false,
     });
@@ -363,7 +363,7 @@ export const BackupSettingsView: React.FC<BackupSettingsViewProps> = ({
     setSbUrl(cleanUrl);
     const updated: SupabaseSyncConfig = {
       supabaseUrl: cleanUrl,
-      supabaseAnonKey: sbKey.trim(),
+      supabasePublishableKey: sbKey.trim(),
       boatSyncId: sbBoatId.trim() || 'windward-spirit-main',
       enabled: sbEnabled && Boolean(cleanUrl && sbKey.trim()),
     };
@@ -377,7 +377,7 @@ export const BackupSettingsView: React.FC<BackupSettingsViewProps> = ({
     setSbUrl(cleanUrl);
     const updated: SupabaseSyncConfig = {
       supabaseUrl: cleanUrl,
-      supabaseAnonKey: sbKey.trim(),
+      supabasePublishableKey: sbKey.trim(),
       boatSyncId: sbBoatId.trim() || 'windward-spirit-main',
       enabled: Boolean(cleanUrl && sbKey.trim()),
     };
@@ -646,8 +646,8 @@ export const BackupSettingsView: React.FC<BackupSettingsViewProps> = ({
               <ol className="list-decimal list-inside space-y-1 text-slate-400">
                 <li>Create a free project, open the <strong>SQL Editor</strong>, and run the setup SQL below.</li>
                 <li>
-                  Go to <strong>Project Settings → API</strong> and copy your <strong>Project URL</strong> &{' '}
-                  <strong>anon public key</strong> below.
+                  Go to <strong>Project Settings → API Keys</strong> and copy your <strong>Project URL</strong> &amp;{' '}
+                  <strong>Publishable API key</strong> (<code>sb_publishable_...</code>).
                 </li>
                 <li>Use the same <strong>Boat Sync ID</strong> on your PC and Android phone.</li>
               </ol>
@@ -693,7 +693,7 @@ export const BackupSettingsView: React.FC<BackupSettingsViewProps> = ({
               <div>
                 <div className="flex items-center justify-between mb-1">
                   <label className="block text-xs text-slate-400">
-                    Supabase Anon / Public API Key
+                    Supabase Publishable API Key
                   </label>
                   <button
                     type="button"
@@ -1726,7 +1726,7 @@ export const BackupSettingsView: React.FC<BackupSettingsViewProps> = ({
           Designed &amp; Developed by <strong className="text-white">Eddie Fiorelli</strong>
         </p>
         <p className="text-[11px] text-slate-400">
-          © 2026 Eddie Fiorelli. Licensed under GNU GPLv3.
+          © 2026 SailSoft. Licensed under GNU GPLv3.
         </p>
         <div className="pt-1 flex items-center justify-center gap-3 text-xs">
           <a

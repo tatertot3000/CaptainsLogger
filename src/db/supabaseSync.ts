@@ -13,7 +13,7 @@ const MEDIA_BUCKET = 'captains-media';
 
 export interface SupabaseSyncConfig {
   supabaseUrl: string;
-  supabaseAnonKey: string;
+  supabasePublishableKey: string;
   boatSyncId: string;
   enabled: boolean;
 }
@@ -76,33 +76,53 @@ export function formatSupabaseUrl(url: string): string {
   return cleaned;
 }
 
+/**
+ * Builds HTTP auth headers for Supabase Publishable API keys (`sb_publishable_...`),
+ * which must ONLY be sent in the `apikey` header.
+ */
+function buildSupabaseAuthHeaders(publishableKey: string): Record<string, string> {
+  return {
+    apikey: (publishableKey || '').trim(),
+  };
+}
+
+function validatePublishableKey(apiKey: string): string | null {
+  const trimmed = (apiKey || '').trim();
+  if (trimmed.startsWith('sb_secret_')) {
+    return 'Refusing to use a Secret API key (sb_secret_...). Please copy your Publishable API key (sb_publishable_...) from Supabase Project Settings > API Keys.';
+  }
+  if (trimmed.startsWith('eyJ') && trimmed.split('.').length === 3) {
+    return 'Legacy anon JWT keys (eyJ...) are retired. Please copy your Publishable API key (sb_publishable_...) from Supabase Project Settings > API Keys.';
+  }
+  return null;
+}
+
 export function loadSupabaseConfig(): SupabaseSyncConfig {
   if (IS_DEMO_MODE) {
     return {
       supabaseUrl: '',
-      supabaseAnonKey: '',
+      supabasePublishableKey: '',
       boatSyncId: 'windward-spirit-main',
       enabled: false,
     };
   }
 
-  const envUrl = (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_SUPABASE_URL || '';
-  const envKey = (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_SUPABASE_ANON_KEY || '';
-  const envBoatId =
-    (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_BOAT_SYNC_ID ||
-    'windward-spirit-main';
+  const env = (import.meta as unknown as { env?: Record<string, string> }).env;
+  const envUrl = env?.VITE_SUPABASE_URL || '';
+  const envKey = env?.VITE_SUPABASE_PUBLISHABLE_KEY || '';
+  const envBoatId = env?.VITE_BOAT_SYNC_ID || 'windward-spirit-main';
 
   try {
     const raw = localStorage.getItem(SUPABASE_CONFIG_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<SupabaseSyncConfig>;
       const url = formatSupabaseUrl(parsed.supabaseUrl || envUrl);
-      const key = (parsed.supabaseAnonKey || envKey).trim();
+      const key = (parsed.supabasePublishableKey || envKey).trim();
       const boatSyncId = (parsed.boatSyncId || envBoatId).trim();
-      const hasSavedCreds = Boolean(parsed.supabaseUrl && parsed.supabaseAnonKey);
+      const hasSavedCreds = Boolean(parsed.supabaseUrl && parsed.supabasePublishableKey);
       return {
         supabaseUrl: url,
-        supabaseAnonKey: key,
+        supabasePublishableKey: key,
         boatSyncId,
         enabled: hasSavedCreds ? Boolean(parsed.enabled) : Boolean(url && key),
       };
@@ -114,7 +134,7 @@ export function loadSupabaseConfig(): SupabaseSyncConfig {
   const url = formatSupabaseUrl(envUrl);
   return {
     supabaseUrl: url,
-    supabaseAnonKey: envKey.trim(),
+    supabasePublishableKey: envKey.trim(),
     boatSyncId: envBoatId,
     enabled: Boolean(url && envKey.trim()),
   };
@@ -126,9 +146,9 @@ export function saveSupabaseConfig(config: SupabaseSyncConfig): void {
   const cleanUrl = formatSupabaseUrl(config.supabaseUrl);
   const cleaned: SupabaseSyncConfig = {
     supabaseUrl: cleanUrl,
-    supabaseAnonKey: config.supabaseAnonKey.trim(),
+    supabasePublishableKey: config.supabasePublishableKey.trim(),
     boatSyncId: config.boatSyncId.trim() || 'windward-spirit-main',
-    enabled: config.enabled && Boolean(cleanUrl && config.supabaseAnonKey.trim()),
+    enabled: config.enabled && Boolean(cleanUrl && config.supabasePublishableKey.trim()),
   };
   localStorage.setItem(SUPABASE_CONFIG_KEY, JSON.stringify(cleaned));
 }
@@ -186,8 +206,12 @@ export async function pushToSupabaseCloud(
   }
 
   const url = formatSupabaseUrl(config.supabaseUrl);
-  if (!config.enabled || !url || !config.supabaseAnonKey) {
-    return { ok: false, error: 'Supabase sync is disabled or missing Project URL / Anon Key.' };
+  if (!config.enabled || !url || !config.supabasePublishableKey) {
+    return { ok: false, error: 'Supabase sync is disabled or missing Project URL / Publishable API Key.' };
+  }
+  const keyError = validatePublishableKey(config.supabasePublishableKey);
+  if (keyError) {
+    return { ok: false, error: keyError };
   }
 
   const syncedAt = new Date().toISOString();
@@ -198,8 +222,7 @@ export async function pushToSupabaseCloud(
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        apikey: config.supabaseAnonKey,
-        Authorization: `Bearer ${config.supabaseAnonKey}`,
+        ...buildSupabaseAuthHeaders(config.supabasePublishableKey),
         Prefer: 'resolution=merge-duplicates,return=minimal',
       },
       body: JSON.stringify({
@@ -216,7 +239,7 @@ export async function pushToSupabaseCloud(
       if (res.status === 404) {
         hint = ' → Table "captains_log_sync" missing in Supabase! Run the Table Setup SQL in the Supabase SQL Editor.';
       } else if (res.status === 401) {
-        hint = ' → Invalid API Key. Ensure you copied the "anon" "public" key from Supabase Project Settings > API.';
+        hint = ' → Invalid API Key. Copy your Publishable API key (sb_publishable_...) from Supabase Project Settings > API Keys.';
       } else if (res.status === 403) {
         hint = ' → Row Level Security (RLS) blocked the write. Run the RLS policy in the Table Setup SQL.';
       }
@@ -244,10 +267,15 @@ export async function pullFromSupabaseCloud(
   }
 
   const url = formatSupabaseUrl(config.supabaseUrl);
-  if (!config.enabled || !url || !config.supabaseAnonKey) {
-    return { ok: false, error: 'Supabase sync is disabled or missing Project URL / Anon Key.' };
+  if (!config.enabled || !url || !config.supabasePublishableKey) {
+    return { ok: false, error: 'Supabase sync is disabled or missing Project URL / Publishable API Key.' };
+  }
+  const keyError = validatePublishableKey(config.supabasePublishableKey);
+  if (keyError) {
+    return { ok: false, error: keyError };
   }
 
+  const authHeaders = buildSupabaseAuthHeaders(config.supabasePublishableKey);
   const endpoint = `${url}/rest/v1/captains_log_sync?boat_id=eq.${encodeURIComponent(
     config.boatSyncId || 'windward-spirit-main'
   )}&select=boat_id,updated_at,payload`;
@@ -255,10 +283,7 @@ export async function pullFromSupabaseCloud(
   try {
     const res = await fetch(endpoint, {
       method: 'GET',
-      headers: {
-        apikey: config.supabaseAnonKey,
-        Authorization: `Bearer ${config.supabaseAnonKey}`,
-      },
+      headers: authHeaders,
     });
 
     if (!res.ok) {
@@ -267,7 +292,7 @@ export async function pullFromSupabaseCloud(
       if (res.status === 404) {
         hint = ' → Table "captains_log_sync" missing in Supabase! Run the Table Setup SQL in the Supabase SQL Editor.';
       } else if (res.status === 401) {
-        hint = ' → Invalid API Key.';
+        hint = ' → Invalid API Key. Copy your Publishable API key (sb_publishable_...) from Supabase Project Settings > API Keys.';
       }
       return {
         ok: false,
@@ -294,10 +319,7 @@ export async function pullFromSupabaseCloud(
       `${url}/rest/v1/captains_log_sync?select=boat_id,updated_at,payload&order=updated_at.desc&limit=10`,
       {
         method: 'GET',
-        headers: {
-          apikey: config.supabaseAnonKey,
-          Authorization: `Bearer ${config.supabaseAnonKey}`,
-        },
+        headers: authHeaders,
       }
     );
 
@@ -351,8 +373,7 @@ async function uploadBlobToSupabaseStorage(
     const res = await fetch(endpoint, {
       method: 'POST',
       headers: {
-        apikey: config.supabaseAnonKey,
-        Authorization: `Bearer ${config.supabaseAnonKey}`,
+        ...buildSupabaseAuthHeaders(config.supabasePublishableKey),
         'Content-Type': blob.type || 'application/octet-stream',
         'x-upsert': 'true',
       },
@@ -382,10 +403,7 @@ async function downloadBlobFromSupabaseStorage(
 ): Promise<Blob | null> {
   const url = formatSupabaseUrl(config.supabaseUrl);
   const encoded = encodeStoragePath(objectPath);
-  const headers = {
-    apikey: config.supabaseAnonKey,
-    Authorization: `Bearer ${config.supabaseAnonKey}`,
-  };
+  const headers = buildSupabaseAuthHeaders(config.supabasePublishableKey);
 
   for (const endpoint of [
     `${url}/storage/v1/object/authenticated/${MEDIA_BUCKET}/${encoded}`,
@@ -421,7 +439,7 @@ export async function syncMediaWithSupabaseStorage(
   config: SupabaseSyncConfig,
   direction: 'auto' | 'push' | 'pull' = 'auto'
 ): Promise<MediaSyncResult> {
-  if (IS_DEMO_MODE || !config.enabled || !config.supabaseUrl || !config.supabaseAnonKey) {
+  if (IS_DEMO_MODE || !config.enabled || !config.supabaseUrl || !config.supabasePublishableKey) {
     return { updatedDb: db, metadataUpdated: false, uploadedCount: 0, downloadedCount: 0 };
   }
 
