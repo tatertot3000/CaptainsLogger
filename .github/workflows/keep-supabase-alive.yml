@@ -1,0 +1,40 @@
+name: Keep Supabase Alive
+
+on:
+  schedule:
+    # Run every 3 days at 14:00 UTC to prevent Supabase free-tier 7-day auto-pause
+    - cron: '0 14 */3 * *'
+  workflow_dispatch:
+
+jobs:
+  ping-supabase:
+    name: Ping Supabase REST API
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check secrets & query captains_log_sync
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_PUBLISHABLE_KEY" ]; then
+            echo "SUPABASE_URL or SUPABASE_PUBLISHABLE_KEY secret is not configured. Skipping keep-alive ping."
+            exit 0
+          fi
+
+          BASE_URL="${SUPABASE_URL%/}"
+          echo "Pinging ${BASE_URL}/rest/v1/captains_log_sync..."
+
+          HTTP_CODE=$(curl -sS -o /tmp/resp.txt -w "%{http_code}" \
+            "${BASE_URL}/rest/v1/captains_log_sync?select=boat_id&limit=1" \
+            -H "apikey: ${SUPABASE_PUBLISHABLE_KEY}")
+
+          echo "HTTP Status: ${HTTP_CODE}"
+          cat /tmp/resp.txt
+          echo ""
+
+          if [ "$HTTP_CODE" -lt 200 ] || [ "$HTTP_CODE" -ge 300 ]; then
+            echo "Keep-alive ping failed with HTTP ${HTTP_CODE}."
+            exit 1
+          fi
+
+          echo "Supabase keep-alive ping succeeded."

@@ -300,13 +300,29 @@ export const App: React.FC = () => {
 
     void bootHydrateAndSync();
 
+    const lastForegroundSyncRef = { current: Date.now() };
+
     const handleOnline = () => {
+      lastForegroundSyncRef.current = Date.now();
       void syncAllLayers(dbRef.current, supabaseConfigRef.current, 'auto');
     };
+
+    const handleVisibilityResume = () => {
+      if (document.visibilityState !== 'visible') return;
+      const now = Date.now();
+      // Sync when returning to the app after >= 5 minutes (keeps devices fresh & Supabase active)
+      if (now - lastForegroundSyncRef.current >= 5 * 60 * 1000) {
+        lastForegroundSyncRef.current = now;
+        void syncAllLayers(dbRef.current, supabaseConfigRef.current, 'auto');
+      }
+    };
+
     window.addEventListener('online', handleOnline);
+    document.addEventListener('visibilitychange', handleVisibilityResume);
     return () => {
       cancelled = true;
       window.removeEventListener('online', handleOnline);
+      document.removeEventListener('visibilitychange', handleVisibilityResume);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
